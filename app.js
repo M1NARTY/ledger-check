@@ -93,8 +93,25 @@ function emptyRow() {
   };
 }
 
+function pageLabel(month, page) {
+  return `${Number(month)}월${page > 1 ? `-${page - 1}` : ""}`;
+}
+
+function pageCount(month) {
+  return Math.max(1, month.pageCount ?? 1, ...month.rows.map(row => row.page ?? 1));
+}
+
+// 앞쪽 장부에 추가할 때도 인쇄 순서대로 잔액을 계산합니다.
+function insertRowOnPage(month, page) {
+  const row = { ...emptyRow(), page };
+  const next = month.rows.findIndex(item => (item.page ?? 1) > page);
+  if (next < 0) month.rows.push(row);
+  else month.rows.splice(next, 0, row);
+}
+
 function newMonth() {
   return {
+    pageCount: 1,
     opening: "",
     printedIncome: "",
     printedExpense: "",
@@ -292,6 +309,7 @@ function loadMonth() {
   }
 
   const book = activeMonth();
+  $("page").replaceChildren();
 
   fields.forEach(id => {
     $(id).value = id === "notes"
@@ -364,8 +382,22 @@ function renderRows() {
 
   if (!book) return;
 
+  const selectedPage = Number($("page").value) || 1;
+  const count = pageCount(book);
+  $("page").replaceChildren();
+  for (let page = 1; page <= count; page++) {
+    const option = document.createElement("option");
+    option.value = page;
+    option.textContent = pageLabel(currentMonth, page);
+    $("page").appendChild(option);
+  }
+  $("page").value = Math.min(selectedPage, count);
+
   book.rows.forEach((row, index) => {
     const tr = document.createElement("tr");
+    const pageCell = document.createElement("td");
+    pageCell.textContent = pageLabel(currentMonth, row.page ?? 1);
+    tr.appendChild(pageCell);
 
     rowFields.forEach(field => {
       const td = document.createElement("td");
@@ -825,12 +857,13 @@ function buildReport() {
 
     const table = add(report.body, "table");
     const head = add(table, "tr");
-    ["일자", "내역", "영수증 번호", "수입", "지출", "장부 잔액",
+    ["장부 쪽", "일자", "내역", "영수증 번호", "수입", "지출", "장부 잔액",
       "계산 잔액", "검산", "경고"].forEach(t => add(head, "th", t));
 
     month.rows.forEach((row, i) => {
       if (!rowFields.some(f => blank(row[f]) !== "")) return;
       const tr = add(table, "tr");
+      add(tr, "td", pageLabel(key, row.page ?? 1));
       rowFields.forEach(f => add(tr, "td",
         ["income", "expense", "balance"].includes(f)
           ? comma(row[f]) : row[f]));
@@ -901,9 +934,22 @@ $("addRow").onclick = () => {
 
   if (!book) return;
 
-  book.rows.push(emptyRow());
+  insertRowOnPage(book, Number($("page").value) || 1);
 
   renderRows();
+  calculate();
+  saveBook();
+};
+
+$("addPage").onclick = () => {
+  const book = activeMonth();
+  if (!book) return;
+
+  const page = pageCount(book) + 1;
+  book.pageCount = page;
+  for (let i = 0; i < 3; i++) insertRowOnPage(book, page);
+  renderRows();
+  $("page").value = page;
   calculate();
   saveBook();
 };

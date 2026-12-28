@@ -132,6 +132,7 @@ td input {
     <table>
       <thead>
         <tr>
+          <th>장부 쪽</th>
           <th>일자</th>
           <th>내역</th>
           <th>영수증 번호</th>
@@ -149,7 +150,9 @@ td input {
   </div>
 
   <div class="panel">
+    <label>거래를 추가할 쪽 <select id="page"></select></label>
     <button id="addRow">＋ 거래 추가</button>
+    <button id="addPage">＋ 이어지는 장부 쪽 추가</button>
     <button id="undoDelete" disabled>삭제 실행 취소</button>
   </div>
 
