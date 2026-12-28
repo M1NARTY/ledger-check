@@ -1,0 +1,9 @@
+# 장부, 백업, keys.json
+records/
+
+# 암호화되지 않은 결과 파일
+*검산결과*.html
+
+.venv/
+__pycache__/
+.DS_Store

@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>학과별 장부 검산</title>
+
+<style>
+body {
+  font-family: Arial, sans-serif;
+  margin: 24px;
+  color: #222;
+}
+
+.panel {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: end;
+  margin: 18px 0;
+}
+
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+input, select, button, textarea {
+  font: inherit;
+  padding: 8px;
+  border: 1px solid #bbb;
+  border-radius: 5px;
+}
+
+button { cursor: pointer; }
+
+.table-wrap { overflow-x: auto; }
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th, td {
+  border: 1px solid #ccc;
+  padding: 6px;
+  text-align: center;
+}
+
+th { background: #e9eef5; }
+
+td input {
+  width: 100%;
+  min-width: 85px;
+  box-sizing: border-box;
+}
+
+.money { text-align: right; }
+
+.good { color: #08783c; }
+.bad { color: #b42318; }
+.mismatch { background: #fff0ed; }
+
+#checks p.bad {
+  background: #fff0ed;
+  border-left: 4px solid #b42318;
+  padding: 8px;
+}
+
+#checks p.bad::before { content: "⚠ 경고: "; }
+
+.result {
+  border: 1px solid #bbb;
+  border-radius: 8px;
+  padding: 18px;
+  margin-top: 18px;
+}
+
+#formula {
+  font-size: 22px;
+  font-weight: bold;
+}
+</style>
+</head>
+
+<body>
+<h1>학과별 월별 장부 검산</h1>
+
+<div class="panel">
+  <label>
+    학과명
+    <input id="department" placeholder="컴퓨터공학전공">
+  </label>
+
+  <label>
+    년도
+    <input id="year" type="number" min="1900" max="9999">
+  </label>
+
+  <label>
+    학기
+    <select id="semester">
+      <option>1학기</option>
+      <option>2학기</option>
+    </select>
+  </label>
+
+  <button id="openBook">장부 열기 / 생성</button>
+</div>
+
+<section id="bookList" aria-label="저장된 장부 목록"></section>
+
+<p id="bookTitle">학과와 년도, 학기를 입력하세요.</p>
+
+<section id="editor" hidden>
+  <div class="panel">
+    <label>
+      대상 월
+      <select id="month"></select>
+    </label>
+
+    <label>
+      전월이월액
+      <input id="opening" class="money" inputmode="numeric">
+    </label>
+  </div>
+
+  <p id="carryWarning" class="bad" role="alert"></p>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>일자</th>
+          <th>내역</th>
+          <th>영수증 번호</th>
+          <th>수입</th>
+          <th>지출</th>
+          <th>장부 잔액</th>
+          <th>계산 잔액</th>
+          <th>검산</th>
+          <th>경고</th>
+          <th>삭제</th>
+        </tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+
+  <div class="panel">
+    <button id="addRow">＋ 거래 추가</button>
+    <button id="undoDelete" disabled>삭제 실행 취소</button>
+  </div>
+
+  <h2>월말 검산</h2>
+
+  <div class="panel">
+    <label>
+      인쇄된 전월 이월액
+      <input id="printedOpening" class="money">
+    </label>
+
+    <label>
+      인쇄된 월 수입액
+      <input id="printedIncome" class="money">
+    </label>
+
+    <label>
+      인쇄된 월 지출액
+      <input id="printedExpense" class="money">
+    </label>
+
+    <label>
+      인쇄된 월말 잔액
+      <input id="printedClosing" class="money">
+    </label>
+  </div>
+
+  <label>
+    특이사항
+    <textarea id="notes" rows="4" placeholder="감사 중 확인한 내용을 적으세요."></textarea>
+  </label>
+
+  <div class="result">
+    <p id="formula"></p>
+    <p id="totals"></p>
+    <div id="checks"></div>
+  </div>
+
+  <div class="panel">
+    <button id="saveBook">지금 저장</button>
+    <label>
+      감사 차수 (결과 파일 이름)
+      <select id="auditRound">
+        <option>1차</option>
+        <option>2차</option>
+      </select>
+    </label>
+    <button id="exportReport">검산 결과 파일 저장</button>
+  </div>
+</section>
+
+<p id="saveStatus"></p>
+
+<script src="app.js"></script>
+</body>
+</html>
