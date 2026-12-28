@@ -143,6 +143,28 @@ function comma(value) {
     : value;
 }
 
+// 금액과 년도에서 허용하지 않는 문자를 입력 즉시 제거합니다.
+document.addEventListener("input", event => {
+  const input = event.target;
+  const isYear = input.id === "year";
+  if (!isYear && !input.classList.contains("money")) return;
+
+  const original = input.value;
+  const start = input.selectionStart ?? original.length;
+  const clean = value => {
+    if (isYear) return value.replace(/[^0-9]/g, "").slice(0, 4);
+    const digits = value.replace(/[^0-9]/g, "");
+    return (value.startsWith("-") ? "-" : "") + digits;
+  };
+  const cleaned = clean(original);
+  // 쉼표는 다음 입력 처리에서 다시 넣습니다.
+  if (cleaned !== original) {
+    const position = clean(original.slice(0, start)).length;
+    input.value = cleaned;
+    input.setSelectionRange(position, position);
+  }
+}, true);
+
 // 각 칸의 저장 처리보다 먼저 실행되며 커서 위치를 유지합니다.
 document.addEventListener("input", event => {
   const input = event.target;
@@ -216,8 +238,8 @@ function openBook() {
     return;
   }
 
-  if (!/^\d{4}$/.test(year)) {
-    alert("년도를 네 자리로 입력하세요.");
+  if (!/^\d{4}$/.test(year) || Number(year) < 1900) {
+    alert("년도를 1900~9999 사이의 네 자리 숫자로 입력하세요.");
     return;
   }
 
@@ -477,6 +499,59 @@ function dateProblem(value) {
   return "";
 }
 
+// 월 수입과 지출은 이월액 없이 거래 내역만으로 검산합니다.
+function monthlyTotals(rows) {
+  let income = 0n;
+  let expense = 0n;
+
+  for (const row of rows) {
+    if (!rowFields.some(field => blank(row[field]) !== "")) continue;
+    const received = money(row.income);
+    const paid = money(row.expense);
+    if (received === null && paid === null) {
+      throw new Error("수입 또는 지출 입력");
+    }
+    if ((received ?? 0n) > 0n && (paid ?? 0n) > 0n) {
+      throw new Error("수입·지출 확인");
+    }
+    income += received ?? 0n;
+    expense += paid ?? 0n;
+  }
+  return { income, expense };
+}
+
+function showAmountCheck(kind, printed, calculated) {
+  const title = kind === "income" ? "Income" : "Expense";
+  const total = $(`calculated${title}`);
+  const shown = $(`shown${title}`);
+  const status = $(`${kind}Status`);
+  const difference = $(`${kind}Difference`);
+  total.textContent = calculated === null ? "-" : `${fmt(calculated)}원`;
+  shown.textContent = "-";
+  status.className = "";
+  difference.textContent = "-";
+  try {
+    const value = money(zero(printed));
+    if (value !== null) shown.textContent = `${fmt(value)}원`;
+    if (calculated === null) {
+      status.textContent = "장부 입력 확인";
+      status.className = "bad";
+      return;
+    }
+    if (value === null) {
+      status.textContent = "인쇄 금액 입력 필요";
+    } else {
+      const diff = calculated - value;
+      status.textContent = diff === 0n ? "일치" : "불일치";
+      status.className = diff === 0n ? "good" : "bad";
+      difference.textContent = `${fmt(diff)}원`;
+    }
+  } catch {
+    status.textContent = "인쇄 금액 형식 오류";
+    status.className = "bad";
+  }
+}
+
 function calculate() {
   const book = activeMonth();
 
@@ -485,6 +560,7 @@ function calculate() {
   $("formula").textContent = "";
   $("totals").textContent = "";
   $("checks").replaceChildren();
+  $("amountError").textContent = "";
   $("carryWarning").textContent = "";
   ["opening", "printedOpening"].forEach(id =>
     $(id).classList.remove("mismatch"));
@@ -511,6 +587,17 @@ function calculate() {
     const cell = tr.querySelector(".warning");
     cell.textContent = notes[i];
   });
+
+  try {
+    const { income, expense } = monthlyTotals(book.rows);
+    showAmountCheck("income", book.printedIncome, income);
+    showAmountCheck("expense", book.printedExpense, expense);
+  } catch (error) {
+    showAmountCheck("income", book.printedIncome, null);
+    showAmountCheck("expense", book.printedExpense, null);
+    $("amountError").textContent =
+      `거래 내역 오류로 월 수입·지출 대조 불가 · ${error.message}`;
+  }
 
   try {
     const opening = money(zero(book.opening), true);
@@ -604,8 +691,6 @@ function calculate() {
       `잔액 ${fmt(balance)}원`;
 
     const comparisons = [
-      ["월 수입액", book.printedIncome, income, false],
-      ["월 지출액", book.printedExpense, expense, false],
       ["월말 잔액", book.printedClosing, balance, true]
     ];
 
@@ -761,6 +846,18 @@ function buildReport() {
       `수입 ${comma(month.printedIncome) || "-"}, ` +
       `지출 ${comma(month.printedExpense) || "-"}, ` +
       `월말 잔액 ${comma(month.printedClosing) || "-"}`);
+    for (const [kind, title, label, printed] of [
+      ["income", "Income", "월 수입액", month.printedIncome],
+      ["expense", "Expense", "월 지출액", month.printedExpense]
+    ]) {
+      const status = $(`${kind}Status`);
+      add(report.body, "p",
+        `${label} · 장부 합계 ${$(`calculated${title}`).textContent} · ` +
+        `인쇄 금액 ${comma(printed ?? "") || "미입력"} · ` +
+        `${status.textContent} · 차액 ${$(`${kind}Difference`).textContent}`
+      ).className = status.className;
+    }
+    if ($("amountError").textContent) add(report.body, "p", $("amountError").textContent).className = "bad";
     [...$("checks").children].forEach(p =>
       add(report.body, "p", p.textContent).className = p.className);
 
