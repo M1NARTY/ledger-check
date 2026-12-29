@@ -501,8 +501,7 @@ function previousReference() {
   }
 }
 
-function carryOverCheck(opening) {
-  const reference = previousReference();
+function carryOverCheck(opening, reference) {
   const correction = activeMonth().previousCorrection;
   try {
     const corrected = money(zero(correction), true);
@@ -789,7 +788,7 @@ function calculate() {
 
       try {
         const value = money(zero(input), true);
-        result = value === null ? ["미대조", ""] : carryOverCheck(value);
+        result = value === null ? ["미대조", ""] : carryOverCheck(value, reference);
       } catch {
         result = ["입력 형식 오류", "bad"];
       }
