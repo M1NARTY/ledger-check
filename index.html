@@ -124,7 +124,17 @@ td input {
       전월이월액
       <input id="opening" class="money" inputmode="numeric">
     </label>
+    <label>
+      전월 잔액 참조값
+      <input id="previousBalance" readonly>
+    </label>
+    <label>
+      전월 잔액 수정값 (선택)
+      <input id="previousCorrection" class="money" inputmode="numeric"
+        placeholder="비워두면 참조값 사용">
+    </label>
   </div>
+  <p id="previousSource"></p>
 
   <p id="carryWarning" class="bad" role="alert"></p>
 

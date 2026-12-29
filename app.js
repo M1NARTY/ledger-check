@@ -2,6 +2,7 @@ const $ = id => document.getElementById(id);
 
 const fields = [
   "opening",
+  "previousCorrection",
   "printedIncome",
   "printedExpense",
   "printedClosing",
@@ -113,6 +114,7 @@ function newMonth() {
   return {
     pageCount: 1,
     opening: "",
+    previousCorrection: "",
     printedIncome: "",
     printedExpense: "",
     printedClosing: "",
@@ -464,7 +466,14 @@ function hasData(month) {
     rowFields.some(f => blank(row[f]) !== ""));
 }
 
-function carryOverCheck(opening) {
+function closingOf(month) {
+  const opening = money(zero(month.opening), true);
+  if (opening === null) throw new Error("전월이월액 미입력");
+  const { income, expense } = monthlyTotals(month.rows);
+  return opening + income - expense;
+}
+
+function previousReference() {
   let year = calendarYear(currentBook, currentMonth);
   let month = Number(currentMonth) - 1;
   if (month === 0) { month = 12; year--; }
@@ -477,22 +486,37 @@ function carryOverCheck(opening) {
       String(b.months[key].printedClosing ?? "").trim() !== "") &&
     calendarYear(b, key) === year);
 
-  if (!found.length) return [`전월(${month}월) 장부가 없어 이월 미대조`, ""];
+  if (!found.length) return { name: `${month}월`, missing: true };
 
   const b = found[0];
   const name = `${b.year}년 ${b.semester} ${month}월`;
 
   try {
-    // 전월의 월말 잔액을 쓰고, 비어 있으면 계산 잔액을 씁니다.
+    // 전월의 월말 잔액을 우선 사용하고, 비어 있으면 계산 잔액을 사용합니다.
     const closing = money(zero(b.months[key].printedClosing), true);
     const basis = closing === null ? "계산 잔액" : "월말 잔액";
-    const diff = opening - (closing ?? closingOf(b.months[key]));
-
-    return diff === 0n
-      ? [`전월 ${basis}과 일치 (${name})`, "good"]
-      : [`전월 ${basis}과 불일치 (${name}) · 차이 ${fmt(diff)}원`, "bad"];
+    return { name, basis, value: closing ?? closingOf(b.months[key]) };
   } catch {
-    return [`${name} 입력 오류로 이월을 대조할 수 없음`, "bad"];
+    return { name, error: true };
+  }
+}
+
+function carryOverCheck(opening) {
+  const reference = previousReference();
+  const correction = activeMonth().previousCorrection;
+  try {
+    const corrected = money(zero(correction), true);
+    if (corrected === null && reference.missing)
+      return [`전월(${reference.name}) 장부가 없어 이월 미대조`, ""];
+    if (corrected === null && reference.error)
+      return [`${reference.name} 입력 오류로 이월을 대조할 수 없음`, "bad"];
+    const basis = corrected === null ? reference.basis : "수정값";
+    const diff = opening - (corrected ?? reference.value);
+    return diff === 0n
+      ? [`전월 ${basis}과 일치 (${reference.name})`, "good"]
+      : [`전월 ${basis}과 불일치 (${reference.name}) · 차이 ${fmt(diff)}원`, "bad"];
+  } catch {
+    return ["전월 잔액 수정값 입력 형식 오류", "bad"];
   }
 }
 
@@ -588,6 +612,15 @@ function calculate() {
   const book = activeMonth();
 
   if (!book) return;
+
+  const reference = previousReference();
+  $("previousBalance").value = reference.value === undefined
+    ? "" : fmt(reference.value);
+  $("previousSource").textContent = reference.missing
+    ? "전월 장부가 없어 참조값이 없습니다."
+    : reference.error
+      ? `${reference.name} 잔액을 읽을 수 없습니다. 수정값을 입력할 수 있습니다.`
+      : `참조 장부 · ${reference.name} · ${reference.basis}`;
 
   $("formula").textContent = "";
   $("totals").textContent = "";
@@ -854,6 +887,10 @@ function buildReport() {
 
     add(report.body, "h2", `${Number(key)}월`);
     add(report.body, "p", `전월이월액 ${comma(month.opening) || "-"}`);
+    add(report.body, "p",
+      `${$("previousSource").textContent} · 참조값 ` +
+      `${$("previousBalance").value || "없음"} · 수정값 ` +
+      `${comma(month.previousCorrection ?? "") || "없음"}`);
 
     const table = add(report.body, "table");
     const head = add(table, "tr");
