@@ -69,3 +69,15 @@ python server.py
 
 이 프로젝트는 GPT와 Claude의 도움을 받아 코드와 문서를 작성했습니다.
 기능 요구사항 정의, 실행 확인, 최종 검토는 작성자가 진행했습니다.
+
+## Development checks
+
+Run available Node and Python tests together from the repository root.
+
+```bash
+python3 scripts/check.py
+```
+
+Use `--suite node` or `--suite python` for a focused run. The runner uses the
+local virtual environment for Python tests when available and reports failures
+with their output.
