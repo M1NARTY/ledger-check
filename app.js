@@ -656,11 +656,12 @@ function calculate() {
   });
 
   // 금액 오류가 있어도 일자·영수증 경고는 표시합니다.
+  const counts = receiptCounts();
   const notes = book.rows.map(row => {
     if (!rowFields.some(f => blank(row[f]) !== "")) return "";
     const list = [dateProblem(row.date)];
     const key = blank(row.receipt).toUpperCase();
-    if (key && receiptCounts().get(key) > 1) list.push("영수증 번호 중복");
+    if (key && counts.get(key) > 1) list.push("영수증 번호 중복");
     return list.filter(Boolean).join(", ");
   });
 
