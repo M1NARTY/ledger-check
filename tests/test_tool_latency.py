@@ -13,7 +13,7 @@ class ToolLatencyTest(unittest.TestCase):
         events = [
             {"payload": {"type": "custom_tool_call", "call_id": "a", "name": "exec"}},
             {"payload": {"type": "custom_tool_call_output", "call_id": "a",
-                         "output": "Wall time 1.25 seconds\nOutput:\nexample"}},
+                         "output": [{"type": "input_text", "text": "Script completed\nWall time 1.25 seconds\nOutput:\nexample"}]}},
             {"payload": {"type": "function_call_output", "call_id": "b", "output": "untimed"}},
         ]
         with tempfile.TemporaryDirectory() as directory:

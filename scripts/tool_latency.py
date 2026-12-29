@@ -10,6 +10,16 @@ import statistics
 WALL_TIME = re.compile(r"^Wall time ([\d.]+) seconds", re.MULTILINE)
 
 
+def output_text(output):
+    if isinstance(output, str):
+        return output
+    if isinstance(output, list):
+        return "\n".join(output_text(block) for block in output)
+    if isinstance(output, dict):
+        return output_text(output.get("text", ""))
+    return ""
+
+
 def summarize(paths):
     samples = defaultdict(list)
     untimed = 0
@@ -26,7 +36,7 @@ def summarize(paths):
                         names[payload.get("call_id")] = payload.get("name", "unknown")
                     elif kind in ("custom_tool_call_output", "function_call_output"):
                         output = payload.get("output", "")
-                        match = WALL_TIME.search(output) if isinstance(output, str) else None
+                        match = WALL_TIME.search(output_text(output))
                         if match:
                             samples[names.get(payload.get("call_id"), "unknown")].append(float(match[1]))
                         else:
