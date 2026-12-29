@@ -22,7 +22,8 @@ const rowFields = [
 let books = [];
 let currentBook = null;
 let currentMonth = null;
-let saveQueue = Promise.resolve();
+let saving = false;
+const pendingSaves = new Map();
 let loaded = false;
 let saveVersion = 0;
 
@@ -326,53 +327,58 @@ function loadMonth() {
 function saveBook() {
   if (!currentBook) return;
 
-  // 저장 요청 당시의 장부 내용을 복사합니다.
-  const book = currentBook;
-  const snapshot = JSON.parse(JSON.stringify(book));
   const version = ++saveVersion;
-
+  pendingSaves.set(currentBook, version);
   $("saveStatus").textContent = "저장 중...";
   $("saveStatus").className = "";
+  drainSaves();
+}
 
-  // 저장 요청 순서를 유지합니다.
-  saveQueue = saveQueue.then(async () => {
-    try {
-      // 전송 직전의 버전을 사용합니다.
-      snapshot.version = book.version ?? 0;
+// Keep one request in flight. Repeated edits to a waiting book replace its
+// pending save with the latest state, while other books remain queued.
+async function drainSaves() {
+  if (saving) return;
+  saving = true;
 
-      const response = await fetch("/api/book", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify(snapshot)
-      });
+  try {
+    while (pendingSaves.size) {
+      const [book, version] = pendingSaves.entries().next().value;
+      pendingSaves.delete(book);
 
-      const result = await response.json();
+      try {
+        const snapshot = JSON.stringify({ ...book, version: book.version ?? 0 });
+        const response = await fetch("/api/book", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: snapshot
+        });
+        const result = await response.json();
 
-      if (!response.ok || !result.ok) {
-        throw new Error(result.error || "저장 실패");
+        if (!response.ok || !result.ok) {
+          throw new Error(result.error || "저장 실패");
+        }
+
+        book.version = result.version;
+        if (!savedBooks.has(book)) {
+          savedBooks.add(book);
+          renderBookList();
+        }
+
+        if (version === saveVersion) {
+          $("saveStatus").textContent =
+            `저장 완료 · records/${result.filename}`;
+          $("saveStatus").className = "good";
+        }
+      } catch (error) {
+        if (version === saveVersion) {
+          $("saveStatus").textContent = `저장 실패 · ${error.message}`;
+          $("saveStatus").className = "bad";
+        }
       }
-
-      book.version = result.version;
-
-      if (!savedBooks.has(book)) {
-        savedBooks.add(book);
-        renderBookList();
-      }
-
-      if (version === saveVersion) {
-        $("saveStatus").textContent =
-          `저장 완료 · records/${result.filename}`;
-        $("saveStatus").className = "good";
-      }
-
-    } catch (error) {
-      $("saveStatus").textContent =
-        `저장 실패 · ${error.message}`;
-      $("saveStatus").className = "bad";
     }
-  });
+  } finally {
+    saving = false;
+  }
 }
 
 function renderRows() {
