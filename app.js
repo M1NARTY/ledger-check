@@ -555,25 +555,41 @@ function dateProblem(value) {
   return "";
 }
 
-// 월 수입과 지출은 이월액 없이 거래 내역만으로 검산합니다.
-function monthlyTotals(rows) {
-  let income = 0n;
-  let expense = 0n;
+// 선택한 월의 모든 장부 쪽에서 해당 금액 열만 합산합니다.
+function sumAmountColumn(rows, field) {
+  return rows.reduce((total, row) => total + (money(row[field]) ?? 0n), 0n);
+}
 
-  for (const row of rows) {
-    if (!rowFields.some(field => blank(row[field]) !== "")) continue;
-    const received = money(row.income);
-    const paid = money(row.expense);
-    if (received === null && paid === null) {
-      throw new Error("수입 또는 지출 입력");
+function monthlyTotals(rows) {
+  return {
+    income: sumAmountColumn(rows, "income"),
+    expense: sumAmountColumn(rows, "expense")
+  };
+}
+
+function amountComparisonText(name, printed, calculated, allowNegative = false) {
+  if (calculated === null) return { text: `${name} 장부 금액 확인`, className: "bad" };
+  try {
+    const value = money(zero(printed), allowNegative);
+    if (value === null) {
+      return { text: `${name} 미대조 · 장부 ${fmt(calculated)}원 · 인쇄 금액 입력 필요`, className: "" };
     }
-    if ((received ?? 0n) > 0n && (paid ?? 0n) > 0n) {
-      throw new Error("수입·지출 확인");
-    }
-    income += received ?? 0n;
-    expense += paid ?? 0n;
+    const diff = calculated - value;
+    return {
+      text: `${name} ${diff === 0n ? "일치" : "불일치"} · 장부 ${fmt(calculated)}원 · 인쇄 ${fmt(value)}원 · 차이 ${fmt(diff)}원`,
+      className: diff === 0n ? "good" : "bad"
+    };
+  } catch {
+    return { text: `${name} 입력 형식 오류`, className: "bad" };
   }
-  return { income, expense };
+}
+
+function appendAmountComparison(name, printed, calculated, allowNegative = false) {
+  const result = amountComparisonText(name, printed, calculated, allowNegative);
+  const p = document.createElement("p");
+  p.textContent = result.text;
+  p.className = result.className;
+  $("checks").appendChild(p);
 }
 
 function showAmountCheck(kind, printed, calculated) {
@@ -653,16 +669,21 @@ function calculate() {
     cell.textContent = notes[i];
   });
 
-  try {
-    const { income, expense } = monthlyTotals(book.rows);
-    showAmountCheck("income", book.printedIncome, income);
-    showAmountCheck("expense", book.printedExpense, expense);
-  } catch (error) {
-    showAmountCheck("income", book.printedIncome, null);
-    showAmountCheck("expense", book.printedExpense, null);
-    $("amountError").textContent =
-      `거래 내역 오류로 월 수입·지출 대조 불가 · ${error.message}`;
+  const amountErrors = [];
+  for (const [kind, printed, label] of [
+    ["income", book.printedIncome, "수입"],
+    ["expense", book.printedExpense, "지출"]
+  ]) {
+    let calculated = null;
+    try {
+      calculated = sumAmountColumn(book.rows, kind);
+    } catch (error) {
+      amountErrors.push(`${label} · ${error.message}`);
+    }
+    showAmountCheck(kind, printed, calculated);
+    appendAmountComparison(`월 ${label}액`, printed, calculated);
   }
+  $("amountError").textContent = amountErrors.join(" / ");
 
   try {
     const opening = money(zero(book.opening), true);
@@ -755,36 +776,7 @@ function calculate() {
       `월 지출 ${fmt(expense)}원 · ` +
       `잔액 ${fmt(balance)}원`;
 
-    const comparisons = [
-      ["월말 잔액", book.printedClosing, balance, true]
-    ];
-
-    comparisons.forEach(
-      ([name, printed, calculated, allowNegative]) => {
-        const p = document.createElement("p");
-
-        try {
-          const value = money(zero(printed), allowNegative);
-
-          if (value === null) {
-            p.textContent = `${name} 미대조`;
-          } else {
-            const diff = calculated - value;
-
-            p.textContent = diff === 0n
-              ? `${name} 일치`
-              : `${name} 불일치 · 차이 ${fmt(diff)}원`;
-
-            p.className = diff === 0n ? "good" : "bad";
-          }
-        } catch {
-          p.textContent = `${name} 입력 형식 오류`;
-          p.className = "bad";
-        }
-
-        $("checks").appendChild(p);
-      }
-    );
+    appendAmountComparison("월말 잔액", book.printedClosing, balance, true);
 
     const p = document.createElement("p");
 
